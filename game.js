@@ -1704,9 +1704,9 @@ const LEVELS = [
         ],
         { fleeDist: 78 }
       ),
-      solids: [floorSeg(0, 250), floorSeg(700, 960), R(40, 300, 210, 16), roof(30), wallL(), wallR()],
+      solids: [floorSeg(0, 250), floorSeg(700, 960), R(40, 300, 170, 16), roof(30), wallL(), wallR()],
       traps: [
-        new Spring(150, 480, { power: -1000 }),
+        new Spring(195, 480, { power: -1000 }),
         new MovingPlatform(R(280, 452, 100, 16), { toX: 560, speed: 100, pause: 0.35 }),
         new Saw([{ x: 470, y: 150 }, { x: 470, y: 430 }], { r: 22, speed: 190 }),
         new Laser({ x: 610, y: 30, len: 418, vertical: true, period: 1.9, warn: 0.45, fire: 0.4 }),
