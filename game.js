@@ -2,6 +2,8 @@
    FABLEDEVIL — a clean little rage platformer ;)
    Canvas platformer. Every trap is perfectly planned.
    ============================================================ */
+// Everything lives in this closure so Game/Progress aren't reachable from the console.
+(() => {
 "use strict";
 
 const W = 960, H = 540;
@@ -1781,6 +1783,8 @@ const Game = {
     document.getElementById("hud-levelname").textContent = def.name;
     document.getElementById("hud-levelnum").textContent = i + 1;
     document.getElementById("hud-practice").classList.toggle("hidden", !this.isPractice());
+    // Every (re)spawn on the frontier level is an attempt the server times and counts.
+    if (!this.isPractice()) API.startLevel(i + 1).then(onProgress);
   },
 
   spawnPlayer() {
@@ -1816,9 +1820,8 @@ const Game = {
     this.winT = 0;
     AudioFX.win();
     if (this.levelIndex === Progress.cleared) {
-      flushDeaths();
       Progress.cleared = this.levelIndex + 1;
-      API.completeLevel(this.levelIndex + 1).then(checkSession);
+      API.completeLevel(this.levelIndex + 1).then(onCompleteResult);
     }
   },
 
@@ -2104,8 +2107,9 @@ function roundRect(x, y, w, h, r) {
 // ---------------------------------------------------------------- progress / DOM
 // Progress lives on the server (Supabase). Deaths only count on the player's
 // frontier level (the first one not yet cleared); replaying old levels is practice.
+// The server counts deaths itself from start_level calls; the local counter
+// just keeps the HUD snappy and gets corrected by the server's number.
 const Progress = { player: null, cleared: 0 };
-let pendingDeaths = 0, pendingLevel = 0, flushTimer = null;
 
 function applyPlayer(p) {
   Progress.player = p;
@@ -2120,25 +2124,27 @@ function recordDeath() {
   if (Game.isPractice()) return;
   Game.deaths++;
   updateDeathHud();
-  const lvl = Game.levelIndex + 1;
-  if (pendingDeaths && pendingLevel !== lvl) flushDeaths();
-  pendingLevel = lvl;
-  pendingDeaths++;
-  clearTimeout(flushTimer);
-  flushTimer = setTimeout(flushDeaths, 1500);
-}
-function flushDeaths() {
-  clearTimeout(flushTimer);
-  if (!pendingDeaths) return;
-  const n = pendingDeaths, lvl = pendingLevel;
-  pendingDeaths = 0;
-  API.reportDeaths(lvl, n).then(checkSession);
 }
 function checkSession(r) {
   if (r && r.error === "bad_session") { API.logout().finally(() => location.replace("join.html")); }
 }
-addEventListener("pagehide", flushDeaths);
-document.addEventListener("visibilitychange", () => { if (document.hidden) flushDeaths(); });
+function onProgress(r) {
+  checkSession(r);
+  if (r && r.player) applyPlayer(r.player);
+}
+// The server refused the clear (too fast / never started): roll back to its
+// view of progress and send the player to the menu to replay the level.
+function onCompleteResult(r) {
+  checkSession(r);
+  if (r && (r.error === "too_fast" || r.error === "not_started") && r.player) {
+    Progress.cleared = r.player.levels_cleared | 0;
+    applyPlayer(r.player);
+    if (Game.inLevel() && Game.levelIndex >= Progress.cleared) {
+      Game.wipeNext = null; // don't let a pending level transition fire under the menu
+      showMenu();
+    }
+  } else if (r && r.player) applyPlayer(r.player);
+}
 
 function updateDeathHud() {
   document.getElementById("hud-deaths").textContent = Game.deaths;
@@ -2284,7 +2290,6 @@ function startGame(i) {
 }
 
 function showMenu() {
-  flushDeaths();
   buildLevelGrid();
   updateDeathHud();
   menuEl.classList.remove("hidden");
@@ -2309,7 +2314,6 @@ function showEnd() {
 document.getElementById("play-btn").addEventListener("click", () =>
   startGame(Progress.cleared >= LEVELS.length ? 0 : Progress.cleared));
 document.getElementById("logout-btn").addEventListener("click", async () => {
-  flushDeaths();
   await API.logout();
   location.replace("join.html");
 });
@@ -2370,3 +2374,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+})();

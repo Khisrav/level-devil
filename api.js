@@ -69,8 +69,8 @@ const API = (() => {
     if (t) { try { await rpc("logout", { p_token: t }); } catch {} }
   }
 
-  // Progress calls go through one serial queue, so deaths for a level always
-  // land before that level's completion, and failed calls are retried.
+  // Progress calls go through one serial queue, so a level's start always
+  // lands before its completion, and failed calls are retried.
   let queue = Promise.resolve();
   function enqueue(fn, args) {
     const run = async () => {
@@ -88,7 +88,8 @@ const API = (() => {
     queue = queue.then(run, run);
     return queue;
   }
-  const reportDeaths = (level, count) => enqueue("report_deaths", { p_level: level, p_count: count });
+  // Server times each attempt and counts deaths from these (attempt 2+ = a death).
+  const startLevel = (level) => enqueue("start_level", { p_level: level });
   const completeLevel = (level) => enqueue("complete_level", { p_level: level });
 
   const leaderboard = (limit = 50) => rpc("get_leaderboard", { p_limit: limit });
@@ -104,6 +105,6 @@ const API = (() => {
 
   return {
     TOTAL_LEVELS, token, cachedPlayer, me, register, login, logout,
-    reportDeaths, completeLevel, leaderboard, avatarUrl, randomSeed,
+    startLevel, completeLevel, leaderboard, avatarUrl, randomSeed,
   };
 })();

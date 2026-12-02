@@ -8,8 +8,17 @@ The schema was applied as migration `leaderboard_schema`.
 - RLS is on with no policies, so the browser can't read the tables directly.
   Everything goes through these RPCs (see `api.js`):
   `register`, `login` (5 wrong PINs → 5 min lock), `me`, `logout`,
-  `report_deaths` (counts only on the first uncleared level),
-  `complete_level` (only the next level, max 30), `get_leaderboard`.
+  `start_level` (called on every spawn on the frontier level; attempt 2+ = a death),
+  `complete_level` (only the next level, max 30; rejected if never started or
+  faster than `level_min_ms`), `get_leaderboard`. `report_deaths` is a no-op kept
+  for old clients. See `migrations/20261202_anti_cheat.sql`.
+
+Reviewing runs / tuning the anti-cheat floor:
+
+```sql
+select * from public.suspicious_runs limit 20;
+update public.level_min_ms set min_ms = 2500 where level = 7;
+```
 
 Who gets the prize (Supabase SQL editor; real names never reach the browser):
 
